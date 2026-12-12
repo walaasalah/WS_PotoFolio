@@ -1,15 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowUp, ArrowUpRight, Menu, Moon, Sun, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, BriefcaseBusiness, Code2, Mail, Menu, Moon, Phone, Sun, X, Send } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import './style.css';
-import { profile, skills, experience, education, categories, projects } from './data';
+import { profile, skills, experience, education, projects } from './data';
 
 const contacts = [
-  { label: 'Email', value: profile.email, href: 'mailto:' + profile.email, copy: profile.email },
-  { label: 'Phone', value: profile.phoneDisplay, href: 'tel:' + profile.phoneIntl, copy: profile.phone },
-  { label: 'LinkedIn', value: 'linkedin.com/in/walaa-salah-a4720810a', href: profile.linkedIn, external: true },
-  { label: 'GitHub', value: 'github.com/walaasalah', href: profile.github, external: true },
+  { label: 'E-mail', value: profile.email, href: 'mailto:' + profile.email, copy: profile.email, Icon: Mail },
+  { label: 'Phone Number', value: profile.phoneDisplay, href: 'tel:' + profile.phoneIntl, copy: profile.phone, Icon: Phone },
+  { label: 'LinkedIn', value: 'linkedin.com/in/walaa-salah-a4720810a', href: profile.linkedIn, external: true, Icon: BriefcaseBusiness },
+  { label: 'GitHub', value: 'github.com/walaasalah', href: profile.github, external: true, Icon: Code2 },
 ];
 
 function Tags({ items }: { items: string[] }) {
@@ -52,6 +52,22 @@ function Section({ id, title, children, reveal = true }: { id: string; title: st
         {reveal ? <Reveal className="section-body">{children}</Reveal> : <div className="section-body">{children}</div>}
       </div>
     </section>
+  );
+}
+
+const allSkills = [...new Set(skills.flatMap(group => group.items))];
+
+function SkillTicker() {
+  return (
+    <div className="skill-ticker" aria-label="Skills">
+      <div className="skill-track">
+        {[0, 1].map(copy => (
+          <ul className="skill-run" key={copy} aria-hidden={copy === 1}>
+            {allSkills.map(item => <li key={item}>{item}</li>)}
+          </ul>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -98,13 +114,15 @@ function ProjectCard({ project, index }: { project: (typeof projects)[number]; i
   return (
     <Reveal className="cell" delay={(index % 2) * 110}>
     <article className="feature">
-      <Shot project={project} />
+      <div className="project-media">
+        <Shot project={project} />
+        <ProjectLink project={project} />
+      </div>
       <div className="feature-body">
         <p className="stack">{project.category}</p>
         <h3>{project.name}</h3>
         <p>{project.description}</p>
         <Tags items={project.tech} />
-        <ProjectLink project={project} />
       </div>
     </article>
     </Reveal>
@@ -113,8 +131,8 @@ function ProjectCard({ project, index }: { project: (typeof projects)[number]; i
 
 function ProjectLink({ project }: { project: (typeof projects)[number] }) {
   return (
-    <a className="project-link" href={project.url} target="_blank" rel="noopener noreferrer">
-      Live demo<ArrowUpRight size={16} aria-hidden="true" /><span className="sr-only"> of {project.name} (opens in a new tab)</span>
+    <a className="project-link" href={project.url} target="_blank" rel="noopener noreferrer" aria-label={'View ' + project.name + ' project (opens in a new tab)'}>
+      <ArrowUpRight size={25} aria-hidden="true" />
     </a>
   );
 }
@@ -122,11 +140,11 @@ function ProjectLink({ project }: { project: (typeof projects)[number] }) {
 function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
   const [copied, setCopied] = useState('');
-  const [filter, setFilter] = useState('All');
   const [showTop, setShowTop] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('');
-  const visible = filter === 'All' ? projects : projects.filter(p => p.category === filter);
+  const projectsTrack = useRef<HTMLDivElement | null>(null);
+  const visible = projects;
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -139,6 +157,41 @@ function App() {
   }, [theme]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  useEffect(() => {
+    const track = projectsTrack.current;
+    if (!track || visible.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    let paused = false;
+    const card = () => track.querySelector<HTMLElement>('.cell');
+    const moveNext = () => {
+      if (paused) return;
+      const firstCard = card();
+      if (!firstCard) return;
+      const gap = Number.parseFloat(getComputedStyle(track).columnGap) || 24;
+      const step = firstCard.offsetWidth + gap;
+      if (track.scrollLeft + track.clientWidth >= track.scrollWidth - firstCard.offsetWidth / 2) {
+        track.scrollTo({ left: 0, behavior: 'smooth' });
+      } else {
+        track.scrollBy({ left: step, behavior: 'smooth' });
+      }
+    };
+    const pause = () => { paused = true; };
+    const resume = () => { paused = false; };
+    track.addEventListener('mouseenter', pause);
+    track.addEventListener('mouseleave', resume);
+    track.addEventListener('focusin', pause);
+    track.addEventListener('focusout', resume);
+    const interval = window.setInterval(moveNext, 2500);
+
+    return () => {
+      window.clearInterval(interval);
+      track.removeEventListener('mouseenter', pause);
+      track.removeEventListener('mouseleave', resume);
+      track.removeEventListener('focusin', pause);
+      track.removeEventListener('focusout', resume);
+    };
+  }, [visible.length]);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -182,6 +235,14 @@ function App() {
   }, []);
 
   const nextTheme: 'light' | 'dark' = theme === 'dark' ? 'light' : 'dark';
+
+  function moveProjects(direction: -1 | 1) {
+    const track = projectsTrack.current;
+    const card = track?.querySelector<HTMLElement>('.cell');
+    if (!track || !card) return;
+    const gap = Number.parseFloat(getComputedStyle(track).columnGap) || 24;
+    track.scrollBy({ left: direction * (card.offsetWidth + gap), behavior: 'auto' });
+  }
 
   async function copyText(text: string, label: string) {
     let message = label + ' copied';
@@ -227,9 +288,8 @@ function App() {
                 I design and build web applications end to end, from APIs and databases with ASP.NET Core and SQL Server to user interfaces with React and Next.js.
               </p>
               <div className="actions">
-                <a className="button primary" href="#projects">See my projects</a>
-                <a className="button" href={import.meta.env.BASE_URL + 'Walaa-Salah-Abbas-CV.pdf'} download>Download CV</a>
-                <a className="button" href={'mailto:' + profile.email}>Email me</a>
+                <a className="button primary" href="#projects">See My Project</a>
+                <a className="button" href={import.meta.env.BASE_URL + 'Walaa-Salah-Abbas-CV.pdf'} download><ArrowDownToLine size={17} aria-hidden="true" />Download CV</a>
               </div>
             </div>
             <div className="hero-visual">
@@ -242,20 +302,12 @@ function App() {
         </section>
 
         <Section id="skills" title="Skills">
-          <div className="skill-list">
-            {skills.map(group => (
-              <article className="skill" key={group.title}>
-                <div>
-                  <h3>{group.title}</h3>
-                  <p className="note">{group.note}</p>
-                </div>
-                <Tags items={group.items} />
-              </article>
-            ))}
-          </div>
+          <p className="section-intro centered-intro">Tools and technologies I use to build web applications.</p>
+          <SkillTicker />
         </Section>
 
         <Section id="experience" title="Experience">
+          <p className="section-intro centered-intro">A look at the roles and teams that have shaped my career.</p>
           <ol className="timeline">
             {experience.map(job => (
               <li key={job.title}>
@@ -268,6 +320,7 @@ function App() {
             ))}
           </ol>
           <h3 className="subhead">Education</h3>
+          <p className="section-intro centered-intro">The education and training behind my software development journey.</p>
           <ul className="timeline plain">
             {education.map(item => (
               <li key={item.title}>
@@ -281,33 +334,30 @@ function App() {
         </Section>
 
         <Section id="projects" title="Projects" reveal={false}>
-          <p className="section-intro">A selection of web apps and interfaces I’ve built, from full stack products to focused frontend experiences.</p>
-          <div className="filters flex flex-wrap gap-2" role="group" aria-label="Filter projects by category">
-            {['All', ...categories].map(name => {
-              const count = name === 'All' ? projects.length : projects.filter(p => p.category === name).length;
-              return (
-                <button key={name} type="button" className="chip" aria-pressed={filter === name} onClick={() => setFilter(name)}>
-                  {name} <span className="count">{count}</span>
-                </button>
-              );
-            })}
-          </div>
-          <p className="sr-only" role="status">{'Showing ' + visible.length + ' projects'}</p>
-          <div className="cards">
+          <p className="section-intro centered-intro">A selection of web applications and interfaces I have built.</p>
+          <div className="cards project-carousel" ref={projectsTrack}>
             {visible.map((project, index) => <ProjectCard project={project} index={index} key={project.slug} />)}
+          </div>
+          <div className="carousel-controls" aria-label="Project navigation">
+            <button className="carousel-arrow" type="button" onClick={() => moveProjects(-1)} aria-label="Previous projects"><ArrowLeft size={21} aria-hidden="true" /></button>
+            <button className="carousel-arrow" type="button" onClick={() => moveProjects(1)} aria-label="Next projects"><ArrowRight size={21} aria-hidden="true" /></button>
           </div>
         </Section>
 
         <Section id="contact" title="Contact">
-          <p className="section-intro">Email or call me.</p>
+          <p className="section-intro centered-intro">Have a project or question? Send me a message and I’ll get back to you.</p>
+          <ContactForm />
           <ul className="contact-list">
             {contacts.map(item => (
               <li key={item.label}>
-                <span className="contact-label">{item.label}</span>
-                <a className="contact-value" href={item.href} {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
-                  {item.value}
-                  {item.external && <span className="sr-only"> (opens in a new tab)</span>}
-                </a>
+                <span className="contact-icon" aria-hidden="true"><item.Icon size={21} strokeWidth={1.6} /></span>
+                <div className="contact-copy">
+                  <span className="contact-label">{item.label}</span>
+                  <a className="contact-value" href={item.href} {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+                    {item.value}
+                    {item.external && <span className="sr-only"> (opens in a new tab)</span>}
+                  </a>
+                </div>
                 {item.copy ? (
                   <button className="copy" type="button" onClick={() => copyText(item.copy, item.label)} aria-label={'Copy ' + item.label.toLowerCase()}>Copy</button>
                 ) : <span />}
@@ -327,6 +377,44 @@ function App() {
         <ArrowUp size={22} aria-hidden="true" />
       </a>
     </>
+  );
+}
+
+function ContactForm() {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [message, setMessage] = useState('');
+  const [isOpeningEmail, setIsOpeningEmail] = useState(false);
+  const [formStatus, setFormStatus] = useState('');
+  const text = `Hi Walaa,\n\n${message}\n\nFrom: ${name}\nEmail: ${email}`;
+  const emailHref = `mailto:${profile.email}?subject=${encodeURIComponent('Portfolio inquiry from ' + (name || 'a visitor'))}&body=${encodeURIComponent(text)}`;
+
+  return (
+    <form className="contact-form" onSubmit={event => {
+      event.preventDefault();
+      setIsOpeningEmail(true);
+      setFormStatus('');
+      window.location.href = emailHref;
+      window.setTimeout(() => {
+        setName('');
+        setEmail('');
+        setMessage('');
+        setIsOpeningEmail(false);
+        setFormStatus('Email draft opened. Complete sending it in your email app.');
+      }, 900);
+    }}>
+      <div className="form-row">
+        <label>Name<input autoComplete="name" value={name} onChange={event => setName(event.target.value)} placeholder="Your name" required /></label>
+        <label>Email<input type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" required /></label>
+      </div>
+      <label>What can I help you with?<textarea value={message} onChange={event => setMessage(event.target.value)} placeholder="Tell me a little about what you have in mind..." rows={5} required /></label>
+      <div className="form-actions">
+        <button className="button primary" type="submit" disabled={isOpeningEmail}>
+          {isOpeningEmail ? 'Opening email...' : 'Send message'} <Send size={16} aria-hidden="true" />
+        </button>
+      </div>
+      <p className="form-status" role="status" aria-live="polite">{formStatus}</p>
+    </form>
   );
 }
 
